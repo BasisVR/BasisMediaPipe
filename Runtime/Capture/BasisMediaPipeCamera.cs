@@ -1,3 +1,4 @@
+using Basis.Scripts.Common;
 using UnityEngine;
 
 namespace Basis.MediaPipe
@@ -17,8 +18,12 @@ namespace Basis.MediaPipe
         private int requestedWidth = 640, requestedHeight = 480, requestedFps = 30;
         private float retryTimer, silentFor, retryDelay = RetrySeconds;
         private int failedOpens;
+        private static WebCamDevice[] cachedDevices;
 
-        public static WebCamDevice[] EnumerateDevices() => WebCamTexture.devices;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetDeviceCache() => cachedDevices = null;
+
+        public static WebCamDevice[] EnumerateDevices() => cachedDevices ??= WebCamTexture.devices ?? new WebCamDevice[0];
 
         public bool Start(string deviceName = null, int width = 640, int height = 480, int fps = 30)
         {
@@ -36,6 +41,11 @@ namespace Basis.MediaPipe
             requestedFps = fps;
             if (State == Status.Stopped) return;
             Restarts++;
+            if (Texture != null && BasisWebCamShare.Holders(Texture) > 1)
+            {
+                Texture = BasisWebCamShare.Acquire(this, DeviceName, requestedWidth, requestedHeight, requestedFps);
+                return;
+            }
             Close();
             Open();
         }
@@ -45,6 +55,10 @@ namespace Basis.MediaPipe
             switch (State)
             {
                 case Status.NoDevice:
+                    if (failedOpens == 0)
+                    {
+                        break;
+                    }
                     retryTimer += dt;
                     if (retryTimer >= retryDelay)
                     {
@@ -102,16 +116,15 @@ namespace Basis.MediaPipe
         private void Close()
         {
             if (Texture == null) return;
-            if (Texture.isPlaying) Texture.Stop();
-            Object.Destroy(Texture);
+            BasisWebCamShare.Release(this, Texture);
             Texture = null;
         }
 
         private bool Open()
         {
             silentFor = 0f;
-            WebCamDevice[] devices = WebCamTexture.devices;
-            if (devices == null || devices.Length == 0)
+            WebCamDevice[] devices = EnumerateDevices();
+            if (devices.Length == 0)
             {
                 if (State != Status.NoDevice) BasisDebug.LogError("BasisMediaPipe: no webcam devices found.");
                 State = Status.NoDevice;
@@ -122,12 +135,7 @@ namespace Basis.MediaPipe
 
             DeviceName = ResolveDeviceName(devices, requestedDevice);
             BasisWebCamUpdateThrottle.Install();
-            Texture = new WebCamTexture(DeviceName, requestedWidth, requestedHeight, requestedFps)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear,
-            };
-            Texture.Play();
+            Texture = BasisWebCamShare.Acquire(this, DeviceName, requestedWidth, requestedHeight, requestedFps);
             if (!Texture.isPlaying)
             {
                 Close();
