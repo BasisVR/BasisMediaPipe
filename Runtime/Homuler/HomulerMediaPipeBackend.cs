@@ -79,6 +79,10 @@ namespace Basis.MediaPipe.Homuler
         private FaceLandmarkerResult _faceRaw;
         private PoseLandmarkerResult _poseRaw;
         private HandLandmarkerResult _handRaw;
+        // The last results found, whose lists the next detection refills.
+        private FaceLandmarkerResult _faceLists;
+        private PoseLandmarkerResult _poseLists;
+        private HandLandmarkerResult _handLists;
         private bool _faceOk, _poseOk, _handOk;
 
         private Color32[] _pixels;
@@ -472,7 +476,7 @@ namespace Basis.MediaPipe.Homuler
         private void RunFace()
         {
             long stage = System.Diagnostics.Stopwatch.GetTimestamp();
-            _faceRaw = _face.DetectForVideo(NewImage(_w, _h), _ts);
+            _faceRaw = _face.TryDetectForVideo(NewImage(_w, _h), _ts, null, ref _faceLists) ? _faceLists : default;
             _faceOk = true;
             _faceMs = MsSince(stage);
         }
@@ -480,7 +484,7 @@ namespace Basis.MediaPipe.Homuler
         private void RunPose()
         {
             long stage = System.Diagnostics.Stopwatch.GetTimestamp();
-            _poseRaw = _pose.DetectForVideo(NewImage(_w, _h), _ts);
+            _poseRaw = _pose.TryDetectForVideo(NewImage(_w, _h), _ts, null, ref _poseLists) ? _poseLists : default;
             _poseOk = true;
             _poseMs = MsSince(stage);
         }
@@ -488,7 +492,7 @@ namespace Basis.MediaPipe.Homuler
         private void RunHands()
         {
             long stage = System.Diagnostics.Stopwatch.GetTimestamp();
-            _handRaw = _hand.DetectForVideo(NewImage(_w, _h), _ts);
+            _handRaw = _hand.TryDetectForVideo(NewImage(_w, _h), _ts, null, ref _handLists) ? _handLists : default;
             _handOk = true;
             _handMs = MsSince(stage);
         }
